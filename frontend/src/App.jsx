@@ -17,7 +17,8 @@ function Customer() {
   const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [callingWaiter, setCallingWaiter] = useState(false);
-const [waiterMessage, setWaiterMessage] = useState("");
+  const [waiterMessage, setWaiterMessage] = useState("");
+  const [activeCategory, setActiveCategory] = useState("All");
 
   useEffect(() => {
     fetch(`${API}/menu/${token}`)
@@ -28,6 +29,15 @@ const [waiterMessage, setWaiterMessage] = useState("");
 
   const items = data?.items || [];
 
+  const categories = [
+    "All",
+    ...new Set(items.map(x => x.category).filter(Boolean))
+  ];
+
+  const filteredItems = activeCategory === "All"
+    ? items
+    : items.filter(x => x.category === activeCategory);
+
   const total = useMemo(
     () => items.reduce(
       (s, x) => s + Number(x.price) * (cart[x.id] || 0),
@@ -37,6 +47,8 @@ const [waiterMessage, setWaiterMessage] = useState("");
   );
 
   const selectedItems = items.filter(x => cart[x.id] > 0);
+
+  const itemCount = Object.values(cart).reduce((a, b) => a + b, 0);
 
   const updateQuantity = (id, change) => {
     setCart(current => {
@@ -52,36 +64,37 @@ const [waiterMessage, setWaiterMessage] = useState("");
       return updated;
     });
   };
+
   const callWaiter = async () => {
-  setCallingWaiter(true);
-  setWaiterMessage("");
+    setCallingWaiter(true);
+    setWaiterMessage("");
 
-  try {
-    const response = await fetch(`${API}/waiter-requests`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token })
-    });
+    try {
+      const response = await fetch(`${API}/waiter-requests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token })
+      });
 
-    const result = await response.json();
+      const result = await response.json();
 
-    if (response.ok) {
-      setWaiterMessage("Waiter has been notified!");
-    } else {
-      setWaiterMessage(result.error || "Could not call waiter.");
+      if (response.ok) {
+        setWaiterMessage("Your request has been received. A team member will assist you shortly.");
+      } else {
+        setWaiterMessage(result.error || "Could not call waiter.");
+      }
+    } catch {
+      setWaiterMessage("Could not connect to the backend.");
+    } finally {
+      setCallingWaiter(false);
     }
-  } catch {
-    setWaiterMessage("Could not connect to the backend.");
-  } finally {
-    setCallingWaiter(false);
-  }
-};
+  };
 
   const cancelOrder = () => {
     setCart({});
     setTip(0);
     setReviewing(false);
-    setMessage("Order cancelled. Your cart has been cleared.");
+    setMessage("Your cart has been cleared.");
   };
 
   const placeOrder = async () => {
@@ -91,7 +104,7 @@ const [waiterMessage, setWaiterMessage] = useState("");
     }));
 
     if (!chosen.length) {
-      return setMessage("Add at least one item.");
+      return setMessage("Please add at least one item.");
     }
 
     setSubmitting(true);
@@ -128,199 +141,307 @@ const [waiterMessage, setWaiterMessage] = useState("");
 
   if (!data) {
     return (
-      <main className="wrap">
-        <h1>TableTap</h1>
-        <p>{message || "Loading menu..."}</p>
+      <main className="wrap customer-page customer-loading">
+        <div className="brand">TABLETAP</div>
+        <h1>Preparing your experience</h1>
+        <p>{message || "Please wait while we prepare the menu..."}</p>
       </main>
     );
   }
 
   return (
-    <main className="wrap">
+    <main className="wrap customer-page">
 
-      <header className="hero">
-        <div className="brand">TableTap</div>
-        <span className="pill">
-          Table {data.table.table_number}
-        </span>
-        <h1>{data.table.restaurant_name}</h1>
-        <p>Fresh food. Simple ordering.</p>
-      </header>
-            <section className="panel">
-        <button
-          className="primary"
-          onClick={callWaiter}
-          disabled={callingWaiter}
-        >
-          {callingWaiter ? "Calling..." : "🔔 Call Waiter"}
-        </button>
+      <div className="customer-topbar">
+        <div className="brand">TABLETAP</div>
+        <div className="table-label">
+          TABLE {data.table.table_number}
+        </div>
+      </div>
 
-        {waiterMessage && <p>{waiterMessage}</p>}
-      </section>
       {!reviewing ? (
         <>
-          <h2>Menu</h2>
+          <header className="luxury-hero">
+            <div className="hero-content">
+              <span className="eyebrow">A TASTE OF EXCELLENCE</span>
 
-          <section className="menu">
-            {items.map(x => (
-              <article className="item" key={x.id}>
-                <div>
-                  {x.image_url && (
-                    <img
-                      src={`${API.replace(/\/api\/?$/, "")}${x.image_url}`}
-                      alt={x.name}
-                      style={{
-                        width: "100%",
-                        maxWidth: "220px",
-                        height: "150px",
-                        objectFit: "cover",
-                        borderRadius: "12px",
-                        marginBottom: "10px"
-                      }}
-                    />
-                  )}
+              <h1>{data.table.restaurant_name}</h1>
 
-                  <small>{x.category}</small>
-                  <h3>{x.name}</h3>
-                  <p>{x.description}</p>
-                  <b>{money(x.price)}</b>
-                </div>
+              <p>
+                Discover exceptional flavours, thoughtfully prepared
+                and served just for you.
+              </p>
 
-                <button onClick={() => updateQuantity(x.id, 1)}>
-                  Add +
-                </button>
+              <div className="hero-divider" />
 
-                {cart[x.id] > 0 && (
-                  <p>Added: {cart[x.id]}</p>
-                )}
-              </article>
-            ))}
-          </section>
+              <span className="hero-caption">
+                YOUR TABLE. YOUR EXPERIENCE.
+              </span>
+            </div>
+          </header>
 
-          <section className="panel">
-            <h2>Your Cart</h2>
+          <section className="welcome-section">
+            <div>
+              <span className="eyebrow">WELCOME</span>
+              <h2>A delightful experience begins here.</h2>
+              <p>
+                Explore our menu and discover something special.
+              </p>
+            </div>
 
-            <p>Items selected: {
-              Object.values(cart).reduce((a, b) => a + b, 0)
-            }</p>
-
-            <h3>Subtotal: {money(total)}</h3>
-
-            <button
-              className="primary"
-              disabled={total <= 0}
-              onClick={() => {
-                setReviewing(true);
-                setMessage("");
-              }}
-            >
-              Review Order
-            </button>
-
-            {message && <p className="notice">{message}</p>}
-          </section>
-        </>
-      ) : (
-        <section className="panel">
-          <h2>Review Your Order</h2>
-
-          {selectedItems.map(x => (
-            <div
-              key={x.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "12px",
-                padding: "12px 0",
-                borderBottom: "1px solid #ddd"
-              }}
-            >
+            <div className="service-card">
+              <div className="service-icon">✦</div>
               <div>
-                <b>{x.name}</b>
-                <p>{money(x.price)} each</p>
-                <b>Subtotal: {money(Number(x.price) * cart[x.id])}</b>
-              </div>
-
-              <div style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px"
-              }}>
-                <button onClick={() => updateQuantity(x.id, -1)}>
-                  -
-                </button>
-
-                <b>{cart[x.id]}</b>
-
-                <button onClick={() => updateQuantity(x.id, 1)}>
-                  +
-                </button>
-
-                <button onClick={() => updateQuantity(x.id, -cart[x.id])}>
-                  Remove
+                <h3>Need assistance?</h3>
+                <p>Our team is always happy to help.</p>
+                <button
+                  className="waiter-button"
+                  onClick={callWaiter}
+                  disabled={callingWaiter}
+                >
+                  {callingWaiter ? "PLEASE WAIT..." : "CALL A TEAM MEMBER →"}
                 </button>
               </div>
             </div>
-          ))}
 
-          <br />
+            {waiterMessage && (
+              <p className="service-message">{waiterMessage}</p>
+            )}
+          </section>
 
-          <label>
-            Your name
-            <input
-              value={name}
-              onChange={e => setName(e.target.value)}
-            />
-          </label>
+          <section className="menu-section">
+            <div className="menu-heading">
+              <div>
+                <span className="eyebrow">CULINARY SELECTION</span>
+                <h2>Explore Our Menu</h2>
+                <p>Freshly prepared. Carefully selected.</p>
+              </div>
 
-          <br />
+              <span className="menu-count">
+                {items.length} ITEMS
+              </span>
+            </div>
 
-          <label>
-            Optional tip
-            <select
-              value={tip}
-              onChange={e => setTip(Number(e.target.value))}
-            >
-              <option value="0">No tip</option>
-              <option value="20">₹20</option>
-              <option value="50">₹50</option>
-              <option value="100">₹100</option>
-            </select>
-          </label>
+            <div className="category-navigation">
+              {categories.map(category => (
+                <button
+                  key={category}
+                  className={
+                    activeCategory === category
+                      ? "category-button active"
+                      : "category-button"
+                  }
+                  onClick={() => setActiveCategory(category)}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
 
-          <h3>Subtotal: {money(total)}</h3>
-          <h3>Tip: {money(tip)}</h3>
-          <h2>Total: {money(total + tip)}</h2>
+            <section className="luxury-menu-grid">
+              {filteredItems.map(x => (
+                <article className="luxury-food-card" key={x.id}>
+                  <div className="food-image-wrap">
+                    {x.image_url ? (
+                      <img
+                        src={`${API.replace(/\/api\/?$/, "")}${x.image_url}`}
+                        alt={x.name}
+                        className="food-image"
+                      />
+                    ) : (
+                      <div className="food-image-placeholder">
+                        <span>TABLETAP</span>
+                        <small>IMAGE NOT AVAILABLE</small>
+                      </div>
+                    )}
 
+                    {cart[x.id] > 0 && (
+                      <span className="food-quantity">
+                        {cart[x.id]} IN CART
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="food-details">
+                    <span className="food-category">
+                      {x.category || "CHEF'S SELECTION"}
+                    </span>
+
+                    <h3>{x.name}</h3>
+
+                    <p>
+                      {x.description || "Prepared with care using selected ingredients."}
+                    </p>
+
+                    <div className="food-card-footer">
+                      <strong>{money(x.price)}</strong>
+
+                      {cart[x.id] > 0 ? (
+                        <div className="quantity-control">
+                          <button onClick={() => updateQuantity(x.id, -1)}>
+                            −
+                          </button>
+                          <span>{cart[x.id]}</span>
+                          <button onClick={() => updateQuantity(x.id, 1)}>
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="add-button"
+                          onClick={() => updateQuantity(x.id, 1)}
+                        >
+                          ADD +
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </section>
+
+            {filteredItems.length === 0 && (
+              <p className="empty-menu">
+                No items available in this category.
+              </p>
+            )}
+          </section>
+
+          <footer className="customer-footer">
+            <div className="brand">TABLETAP</div>
+            <p>Thoughtfully designed dining, made effortless.</p>
+          </footer>
+
+          {itemCount > 0 && (
+            <div className="floating-cart">
+              <div>
+                <strong>{itemCount} ITEM{itemCount !== 1 ? "S" : ""} SELECTED</strong>
+                <span>{money(total)}</span>
+              </div>
+
+              <button
+                onClick={() => {
+                  setReviewing(true);
+                  setMessage("");
+                }}
+              >
+                REVIEW ORDER →
+              </button>
+            </div>
+          )}
+
+          {message && <p className="customer-notice">{message}</p>}
+        </>
+      ) : (
+        <section className="checkout-section">
           <button
-            className="primary"
-            onClick={placeOrder}
-            disabled={submitting || total <= 0}
-          >
-            {submitting ? "Submitting..." : "Confirm Order"}
-          </button>
-
-          <button
+            className="back-button"
             onClick={() => setReviewing(false)}
-            disabled={submitting}
-            style={{ marginLeft: "10px" }}
           >
-            Back to Menu
+            ← BACK TO MENU
           </button>
 
-          <button
-            onClick={cancelOrder}
-            disabled={submitting}
-            style={{ marginLeft: "10px" }}
-          >
-            Cancel Order
-          </button>
+          <div className="checkout-heading">
+            <span className="eyebrow">ALMOST THERE</span>
+            <h1>Your Order</h1>
+            <p>Review your selection before confirming.</p>
+          </div>
 
-          {message && <p className="notice">{message}</p>}
+          <div className="checkout-layout">
+            <div className="checkout-items">
+              <h2>Selected Items</h2>
+
+              {selectedItems.map(x => (
+                <div className="checkout-item" key={x.id}>
+                  <div>
+                    <h3>{x.name}</h3>
+                    <p>{money(x.price)} each</p>
+                    <strong>
+                      {money(Number(x.price) * cart[x.id])}
+                    </strong>
+                  </div>
+
+                  <div className="quantity-control">
+                    <button onClick={() => updateQuantity(x.id, -1)}>
+                      −
+                    </button>
+                    <span>{cart[x.id]}</span>
+                    <button onClick={() => updateQuantity(x.id, 1)}>
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <button
+                className="clear-cart-button"
+                onClick={cancelOrder}
+                disabled={submitting}
+              >
+                CANCEL THIS ORDER
+              </button>
+            </div>
+
+            <div className="checkout-summary">
+              <span className="eyebrow">ORDER SUMMARY</span>
+              <h2>Almost yours.</h2>
+
+              <label>
+                Your name
+                <input
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  placeholder="Enter your name"
+                />
+              </label>
+
+              <label>
+                Add a tip (optional)
+                <select
+                  value={tip}
+                  onChange={e => setTip(Number(e.target.value))}
+                >
+                  <option value="0">No tip</option>
+                  <option value="20">₹20</option>
+                  <option value="50">₹50</option>
+                  <option value="100">₹100</option>
+                </select>
+              </label>
+
+              <div className="summary-line">
+                <span>Subtotal</span>
+                <strong>{money(total)}</strong>
+              </div>
+
+              <div className="summary-line">
+                <span>Tip</span>
+                <strong>{money(tip)}</strong>
+              </div>
+
+              <div className="summary-total">
+                <span>Total Amount</span>
+                <strong>{money(total + tip)}</strong>
+              </div>
+
+              <button
+                className="confirm-order-button"
+                onClick={placeOrder}
+                disabled={submitting || total <= 0}
+              >
+                {submitting ? "PROCESSING..." : "CONFIRM ORDER →"}
+              </button>
+
+              <p className="checkout-note">
+                Your order will be sent directly to the restaurant.
+              </p>
+
+              {message && (
+                <p className="customer-notice">{message}</p>
+              )}
+            </div>
+          </div>
         </section>
       )}
-
     </main>
   );
 }
@@ -811,7 +932,7 @@ useEffect(() => {
   };
   // OWNER DASHBOARD
   return(
-    <main className="wrap">
+    <main className="wrap customer-page">
 
       <header className="hero">
         <div className="brand">TableTap Owner</div>
