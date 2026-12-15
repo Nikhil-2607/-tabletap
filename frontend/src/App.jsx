@@ -436,9 +436,7 @@ const [paymentLoading, setPaymentLoading] = useState(null);
       setNotice(error.message || "Dashboard loading failed");
     }
   };
-  // LOAD BILLING ORDERS
-const loadBillingOrders = async () => {
-  // LOAD WAITER REQUESTS
+    // LOAD WAITER REQUESTS
 const loadWaiterRequests = async () => {
   try {
     const response = await fetch(`${API}/owner/waiter-requests`, {
@@ -481,6 +479,9 @@ const markWaiterServed = async (id) => {
     setNotice(error.message);
   }
 };
+  // LOAD BILLING ORDERS
+const loadBillingOrders = async () => {
+
   try {
     const response = await fetch(`${API}/owner/billing/orders`, {
       headers: authHeaders()
