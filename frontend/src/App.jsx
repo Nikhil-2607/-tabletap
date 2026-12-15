@@ -8,51 +8,285 @@ const money = n => `₹${Number(n).toFixed(0)}`;
 
 function Customer() {
   const token = new URLSearchParams(location.search).get("table") || "demo-table-1";
-  const [data, setData] = useState(null), [cart, setCart] = useState({}), [name, setName] = useState("Guest"), [tip, setTip] = useState(0), [message, setMessage] = useState("");
-  useEffect(() => { fetch(`${API}/menu/${token}`).then(r => r.json()).then(setData).catch(() => setMessage("Could not connect to the backend.")); }, [token]);
+
+  const [data, setData] = useState(null);
+  const [cart, setCart] = useState({});
+  const [name, setName] = useState("Guest");
+  const [tip, setTip] = useState(0);
+  const [message, setMessage] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API}/menu/${token}`)
+      .then(r => r.json())
+      .then(setData)
+      .catch(() => setMessage("Could not connect to the backend."));
+  }, [token]);
+
   const items = data?.items || [];
-  const total = useMemo(() => items.reduce((s, x) => s + Number(x.price) * (cart[x.id] || 0), 0), [items, cart]);
-  const placeOrder = async () => {
-    const chosen = items.filter(x => cart[x.id]).map(x => ({ id: x.id, quantity: cart[x.id] }));
-    if (!chosen.length) return setMessage("Add at least one item.");
-    const response = await fetch(`${API}/orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, customerName: name, items: chosen, tip }) });
-    const result = await response.json();
-    setMessage(response.ok ? `Order #${result.order.id} placed successfully!` : result.error || "Order failed");
-    if (response.ok) setCart({});
+
+  const total = useMemo(
+    () => items.reduce(
+      (s, x) => s + Number(x.price) * (cart[x.id] || 0),
+      0
+    ),
+    [items, cart]
+  );
+
+  const selectedItems = items.filter(x => cart[x.id] > 0);
+
+  const updateQuantity = (id, change) => {
+    setCart(current => {
+      const updated = { ...current };
+      const newQuantity = (updated[id] || 0) + change;
+
+      if (newQuantity <= 0) {
+        delete updated[id];
+      } else {
+        updated[id] = newQuantity;
+      }
+
+      return updated;
+    });
   };
-  if (!data) return <main className="wrap"><h1>TableTap</h1><p>{message || "Loading menu..."}</p></main>;
-  return <main className="wrap">
-    <header className="hero"><div className="brand">TableTap</div><span className="pill">Table {data.table.table_number}</span><h1>{data.table.restaurant_name}</h1><p>Fresh food. Simple ordering.</p></header>
-    <h2>Menu</h2><section className="menu">{items.map(x =><article className="item" key={x.id}>
-  <div>
-    {x.image_url && (
-      <img
-        src={`${API.replace(/\/api\/?$/, "")}${x.image_url}`}
-        alt={x.name}
-        style={{
-          width: "100%",
-          maxWidth: "220px",
-          height: "150px",
-          objectFit: "cover",
-          borderRadius: "12px",
-          marginBottom: "10px"
-        }}
-      />
-    )}
 
-    <small>{x.category}</small>
-    <h3>{x.name}</h3>
-    <p>{x.description}</p>
-    <b>{money(x.price)}</b>
-  </div>
+  const cancelOrder = () => {
+    setCart({});
+    setTip(0);
+    setReviewing(false);
+    setMessage("Order cancelled. Your cart has been cleared.");
+  };
 
-  <button onClick={() => setCart(c => ({
-  ...c,
-  [x.id]: (c[x.id] || 0) + 1
-}))}>Add +</button>
-</article>)}</section>
-    <section className="panel"><h2>Your order</h2><label>Your name<input value={name} onChange={e => setName(e.target.value)} /></label><label>Optional tip<select value={tip} onChange={e => setTip(Number(e.target.value))}><option value="0">No tip</option><option value="20">₹20</option><option value="50">₹50</option><option value="100">₹100</option></select></label><h3>Total: {money(total + tip)}</h3><button className="primary" onClick={placeOrder}>Place order (demo)</button>{message && <p className="notice">{message}</p>}</section>
-  </main>;
+  const placeOrder = async () => {
+    const chosen = selectedItems.map(x => ({
+      id: x.id,
+      quantity: cart[x.id]
+    }));
+
+    if (!chosen.length) {
+      return setMessage("Add at least one item.");
+    }
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const response = await fetch(`${API}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          customerName: name,
+          items: chosen,
+          tip
+        })
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        setMessage(`Order #${result.order.id} placed successfully!`);
+        setCart({});
+        setTip(0);
+        setReviewing(false);
+      } else {
+        setMessage(result.error || "Order failed.");
+      }
+    } catch {
+      setMessage("Could not connect to the backend.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!data) {
+    return (
+      <main className="wrap">
+        <h1>TableTap</h1>
+        <p>{message || "Loading menu..."}</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="wrap">
+
+      <header className="hero">
+        <div className="brand">TableTap</div>
+        <span className="pill">
+          Table {data.table.table_number}
+        </span>
+        <h1>{data.table.restaurant_name}</h1>
+        <p>Fresh food. Simple ordering.</p>
+      </header>
+
+      {!reviewing ? (
+        <>
+          <h2>Menu</h2>
+
+          <section className="menu">
+            {items.map(x => (
+              <article className="item" key={x.id}>
+                <div>
+                  {x.image_url && (
+                    <img
+                      src={`${API.replace(/\/api\/?$/, "")}${x.image_url}`}
+                      alt={x.name}
+                      style={{
+                        width: "100%",
+                        maxWidth: "220px",
+                        height: "150px",
+                        objectFit: "cover",
+                        borderRadius: "12px",
+                        marginBottom: "10px"
+                      }}
+                    />
+                  )}
+
+                  <small>{x.category}</small>
+                  <h3>{x.name}</h3>
+                  <p>{x.description}</p>
+                  <b>{money(x.price)}</b>
+                </div>
+
+                <button onClick={() => updateQuantity(x.id, 1)}>
+                  Add +
+                </button>
+
+                {cart[x.id] > 0 && (
+                  <p>Added: {cart[x.id]}</p>
+                )}
+              </article>
+            ))}
+          </section>
+
+          <section className="panel">
+            <h2>Your Cart</h2>
+
+            <p>Items selected: {
+              Object.values(cart).reduce((a, b) => a + b, 0)
+            }</p>
+
+            <h3>Subtotal: {money(total)}</h3>
+
+            <button
+              className="primary"
+              disabled={total <= 0}
+              onClick={() => {
+                setReviewing(true);
+                setMessage("");
+              }}
+            >
+              Review Order
+            </button>
+
+            {message && <p className="notice">{message}</p>}
+          </section>
+        </>
+      ) : (
+        <section className="panel">
+          <h2>Review Your Order</h2>
+
+          {selectedItems.map(x => (
+            <div
+              key={x.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                padding: "12px 0",
+                borderBottom: "1px solid #ddd"
+              }}
+            >
+              <div>
+                <b>{x.name}</b>
+                <p>{money(x.price)} each</p>
+                <b>Subtotal: {money(Number(x.price) * cart[x.id])}</b>
+              </div>
+
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px"
+              }}>
+                <button onClick={() => updateQuantity(x.id, -1)}>
+                  -
+                </button>
+
+                <b>{cart[x.id]}</b>
+
+                <button onClick={() => updateQuantity(x.id, 1)}>
+                  +
+                </button>
+
+                <button onClick={() => updateQuantity(x.id, -cart[x.id])}>
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+
+          <br />
+
+          <label>
+            Your name
+            <input
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </label>
+
+          <br />
+
+          <label>
+            Optional tip
+            <select
+              value={tip}
+              onChange={e => setTip(Number(e.target.value))}
+            >
+              <option value="0">No tip</option>
+              <option value="20">₹20</option>
+              <option value="50">₹50</option>
+              <option value="100">₹100</option>
+            </select>
+          </label>
+
+          <h3>Subtotal: {money(total)}</h3>
+          <h3>Tip: {money(tip)}</h3>
+          <h2>Total: {money(total + tip)}</h2>
+
+          <button
+            className="primary"
+            onClick={placeOrder}
+            disabled={submitting || total <= 0}
+          >
+            {submitting ? "Submitting..." : "Confirm Order"}
+          </button>
+
+          <button
+            onClick={() => setReviewing(false)}
+            disabled={submitting}
+            style={{ marginLeft: "10px" }}
+          >
+            Back to Menu
+          </button>
+
+          <button
+            onClick={cancelOrder}
+            disabled={submitting}
+            style={{ marginLeft: "10px" }}
+          >
+            Cancel Order
+          </button>
+
+          {message && <p className="notice">{message}</p>}
+        </section>
+      )}
+
+    </main>
+  );
 }
 
 function Owner(){
