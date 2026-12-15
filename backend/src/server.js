@@ -7,7 +7,8 @@ dotenv.config();
 const app = express();
 const allowedOrigins = [
   "https://tabletap-green.vercel.app",
-  "http://localhost:5173"
+  "http://localhost:5173",
+  "http://localhost:5174"
 ];
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
