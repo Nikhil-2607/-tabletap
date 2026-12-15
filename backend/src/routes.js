@@ -135,6 +135,102 @@ router.post("/orders", async (req, res) => {
 });
 
 router.post("/owner/login", async (req, res) => {
+  // CUSTOMER CALL WAITER
+router.post("/waiter-requests", async (req, res) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return res.status(400).json({ error: "Table token is required" });
+  }
+
+  try {
+    const table = await pool.query(
+      `SELECT id, restaurant_id
+       FROM dining_tables
+       WHERE qr_token = $1`,
+      [token]
+    );
+
+    if (!table.rowCount) {
+      return res.status(404).json({ error: "Table not found" });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO waiter_requests (restaurant_id, table_id)
+       VALUES ($1, $2)
+       RETURNING *`,
+      [table.rows[0].restaurant_id, table.rows[0].id]
+    );
+
+    res.status(201).json({
+      message: "Waiter has been notified",
+      request: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error("Waiter request error:", error);
+    res.status(500).json({ error: "Could not send waiter request" });
+  }
+});
+
+
+// OWNER LOADS WAITER REQUESTS
+router.get("/owner/waiter-requests", requireOwner, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         wr.id,
+         wr.status,
+         wr.created_at,
+         dt.table_number
+       FROM waiter_requests wr
+       JOIN dining_tables dt ON dt.id = wr.table_id
+       WHERE wr.restaurant_id = $1
+       ORDER BY
+         CASE WHEN wr.status = 'pending' THEN 0 ELSE 1 END,
+         wr.created_at DESC`,
+      [req.user.restaurantId]
+    );
+
+    res.json(result.rows);
+
+  } catch (error) {
+    console.error("Load waiter requests error:", error);
+    res.status(500).json({ error: "Could not load waiter requests" });
+  }
+});
+
+
+// OWNER MARKS WAITER REQUEST AS SERVED
+router.patch("/owner/waiter-requests/:id", requireOwner, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `UPDATE waiter_requests
+       SET status = 'served',
+           served_at = NOW()
+       WHERE id = $1
+         AND restaurant_id = $2
+         AND status = 'pending'
+       RETURNING *`,
+      [req.params.id, req.user.restaurantId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({
+        error: "Pending waiter request not found"
+      });
+    }
+
+    res.json({
+      message: "Waiter request marked as served",
+      request: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error("Update waiter request error:", error);
+    res.status(500).json({ error: "Could not update waiter request" });
+  }
+});
   const { email, password } = req.body;
 
   if (!email || !password) {

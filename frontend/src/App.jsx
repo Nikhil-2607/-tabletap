@@ -16,6 +16,8 @@ function Customer() {
   const [message, setMessage] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [callingWaiter, setCallingWaiter] = useState(false);
+const [waiterMessage, setWaiterMessage] = useState("");
 
   useEffect(() => {
     fetch(`${API}/menu/${token}`)
@@ -50,6 +52,30 @@ function Customer() {
       return updated;
     });
   };
+  const callWaiter = async () => {
+  setCallingWaiter(true);
+  setWaiterMessage("");
+
+  try {
+    const response = await fetch(`${API}/waiter-requests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token })
+    });
+
+    const result = await response.json();
+
+    if (response.ok) {
+      setWaiterMessage("Waiter has been notified!");
+    } else {
+      setWaiterMessage(result.error || "Could not call waiter.");
+    }
+  } catch {
+    setWaiterMessage("Could not connect to the backend.");
+  } finally {
+    setCallingWaiter(false);
+  }
+};
 
   const cancelOrder = () => {
     setCart({});
@@ -120,7 +146,17 @@ function Customer() {
         <h1>{data.table.restaurant_name}</h1>
         <p>Fresh food. Simple ordering.</p>
       </header>
+            <section className="panel">
+        <button
+          className="primary"
+          onClick={callWaiter}
+          disabled={callingWaiter}
+        >
+          {callingWaiter ? "Calling..." : "🔔 Call Waiter"}
+        </button>
 
+        {waiterMessage && <p>{waiterMessage}</p>}
+      </section>
       {!reviewing ? (
         <>
           <h2>Menu</h2>
@@ -296,6 +332,7 @@ function Owner(){
   const [user, setUser] = useState(null);
 
   const [orders, setOrders] = useState([]);
+  const [waiterRequests, setWaiterRequests] = useState([]);
   const [tables, setTables] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [notice, setNotice] = useState("");
@@ -401,6 +438,49 @@ const [paymentLoading, setPaymentLoading] = useState(null);
   };
   // LOAD BILLING ORDERS
 const loadBillingOrders = async () => {
+  // LOAD WAITER REQUESTS
+const loadWaiterRequests = async () => {
+  try {
+    const response = await fetch(`${API}/owner/waiter-requests`, {
+      headers: authHeaders()
+    });
+
+    if (!response.ok) {
+      throw new Error("Could not load waiter requests");
+    }
+
+    const data = await response.json();
+    setWaiterRequests(Array.isArray(data) ? data : []);
+
+  } catch (error) {
+    console.error("Waiter requests:", error);
+  }
+};
+
+// MARK REQUEST AS SERVED
+const markWaiterServed = async (id) => {
+  try {
+    const response = await fetch(
+      `${API}/owner/waiter-requests/${id}`,
+      {
+        method: "PATCH",
+        headers: authHeaders()
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not update request");
+    }
+
+    await loadWaiterRequests();
+    setNotice("Waiter request marked as served.");
+
+  } catch (error) {
+    setNotice(error.message);
+  }
+};
   try {
     const response = await fetch(`${API}/owner/billing/orders`, {
       headers: authHeaders()
@@ -469,6 +549,21 @@ const recordPayment = async (order) => {
     load();
     loadBillingOrders();
   }
+}, [token]);
+// AUTO-REFRESH WAITER REQUESTS EVERY 5 SECONDS
+useEffect(() => {
+  if (!token) {
+    setWaiterRequests([]);
+    return;
+  }
+
+  loadWaiterRequests();
+
+  const interval = setInterval(() => {
+    loadWaiterRequests();
+  }, 5000);
+
+  return () => clearInterval(interval);
 }, [token]);
 
   // UPDATE ORDER STATUS
@@ -785,6 +880,42 @@ const recordPayment = async (order) => {
                   <option key={s}>{s}</option>
                 ))}
               </select>
+            </article>
+          ))
+        )}
+      </section>
+            {/* WAITER REQUESTS */}
+      <section className="panel">
+        <h2>
+          🔔 Waiter Requests (
+          {waiterRequests.filter(r => r.status === "pending").length}
+          )
+        </h2>
+
+        {waiterRequests.length === 0 ? (
+          <p>No waiter requests yet.</p>
+        ) : (
+          waiterRequests.map(request => (
+            <article className="order" key={request.id}>
+              <b>Table {request.table_number}</b>
+
+              <p>
+                Requested at:{" "}
+                {new Date(request.created_at).toLocaleString()}
+              </p>
+
+              <p>
+                Status: <strong>{request.status}</strong>
+              </p>
+
+              {request.status === "pending" && (
+                <button
+                  className="primary"
+                  onClick={() => markWaiterServed(request.id)}
+                >
+                  Mark as Served
+                </button>
+              )}
             </article>
           ))
         )}
