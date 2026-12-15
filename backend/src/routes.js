@@ -136,6 +136,94 @@ router.post("/orders", async (req, res) => {
 
 router.post("/owner/login", async (req, res) => {
   // CUSTOMER CALL WAITER
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({
+      error: "Email and password are required"
+    });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    return res.status(503).json({
+      error: "JWT_SECRET is not configured"
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT
+        u.id,
+        u.restaurant_id,
+        u.name,
+        u.email,
+        u.password_hash,
+        u.role,
+        u.is_active,
+        r.name AS restaurant_name,
+        r.status AS restaurant_status
+       FROM users u
+       JOIN restaurants r ON r.id = u.restaurant_id
+       WHERE LOWER(u.email) = LOWER($1)`,
+      [email.trim()]
+    );
+
+    if (!result.rowCount) {
+      return res.status(401).json({
+        error: "Invalid email or password"
+      });
+    }
+
+    const user = result.rows[0];
+
+    if (!user.is_active || user.restaurant_status !== "active") {
+      return res.status(403).json({
+        error: "Your account or restaurant is inactive"
+      });
+    }
+
+    const validPassword = await bcrypt.compare(
+      password,
+      user.password_hash
+    );
+
+    if (!validPassword) {
+      return res.status(401).json({
+        error: "Invalid email or password"
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        userId: user.id,
+        restaurantId: user.restaurant_id,
+        role: user.role
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "8h" }
+    );
+
+    res.json({
+      ok: true,
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        restaurantId: user.restaurant_id,
+        restaurantName: user.restaurant_name
+      }
+    });
+
+  } catch (error) {
+    console.error("Owner login error:", error);
+
+    res.status(500).json({
+      error: "Login failed"
+    });
+  }
+});
 router.post("/waiter-requests", async (req, res) => {
   const { token } = req.body;
 
@@ -231,94 +319,7 @@ router.patch("/owner/waiter-requests/:id", requireOwner, async (req, res) => {
     res.status(500).json({ error: "Could not update waiter request" });
   }
 });
-  const { email, password } = req.body;
 
-  if (!email || !password) {
-    return res.status(400).json({
-      error: "Email and password are required"
-    });
-  }
-
-  if (!process.env.JWT_SECRET) {
-    return res.status(503).json({
-      error: "JWT_SECRET is not configured"
-    });
-  }
-
-  try {
-    const result = await pool.query(
-      `SELECT
-        u.id,
-        u.restaurant_id,
-        u.name,
-        u.email,
-        u.password_hash,
-        u.role,
-        u.is_active,
-        r.name AS restaurant_name,
-        r.status AS restaurant_status
-       FROM users u
-       JOIN restaurants r ON r.id = u.restaurant_id
-       WHERE LOWER(u.email) = LOWER($1)`,
-      [email.trim()]
-    );
-
-    if (!result.rowCount) {
-      return res.status(401).json({
-        error: "Invalid email or password"
-      });
-    }
-
-    const user = result.rows[0];
-
-    if (!user.is_active || user.restaurant_status !== "active") {
-      return res.status(403).json({
-        error: "Your account or restaurant is inactive"
-      });
-    }
-
-    const validPassword = await bcrypt.compare(
-      password,
-      user.password_hash
-    );
-
-    if (!validPassword) {
-      return res.status(401).json({
-        error: "Invalid email or password"
-      });
-    }
-
-    const token = jwt.sign(
-      {
-        userId: user.id,
-        restaurantId: user.restaurant_id,
-        role: user.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "8h" }
-    );
-
-    res.json({
-      ok: true,
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        restaurantId: user.restaurant_id,
-        restaurantName: user.restaurant_name
-      }
-    });
-
-  } catch (error) {
-    console.error("Owner login error:", error);
-
-    res.status(500).json({
-      error: "Login failed"
-    });
-  }
-});
 router.get("/owner/orders", requireOwner, async (req, res) => {
   try {
     const result = await pool.query(
