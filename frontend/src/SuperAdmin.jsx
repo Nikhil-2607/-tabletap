@@ -23,7 +23,14 @@ export default function SuperAdmin() {
     phone: "",
     status: "pending"
   });
+  const [ownerForm, setOwnerForm] = useState({
+  name: "",
+  email: "",
+  password: ""
+});
 
+const [ownerLoading, setOwnerLoading] = useState(false);
+const [ownerMessage, setOwnerMessage] = useState("");
   const request = async (path, options = {}) => {
     const r = await fetch(`${API}/super-admin${path}`, {
       ...options,
@@ -105,7 +112,39 @@ export default function SuperAdmin() {
       setError(e.message);
     }
   };
+  const createOwner = async (e) => {
+  e.preventDefault();
 
+  if (!selected?.id) return;
+
+  setOwnerLoading(true);
+  setOwnerMessage("");
+
+  try {
+    const result = await request(
+      `/restaurants/${selected.id}/owner`,
+      {
+        method: "POST",
+        body: JSON.stringify(ownerForm)
+      }
+    );
+
+    setOwnerMessage(
+      `Owner account created successfully: ${result.owner.email}`
+    );
+
+    setOwnerForm({
+      name: "",
+      email: "",
+      password: ""
+    });
+
+  } catch (e) {
+    setOwnerMessage(e.message);
+  } finally {
+    setOwnerLoading(false);
+  }
+};
   const change = async (id, status) => {
     try {
       await request(`/restaurants/${id}/status`, {
@@ -453,10 +492,64 @@ export default function SuperAdmin() {
               </p>
 
               <p>
-                <b>Status:</b> {details.restaurant.status}
-              </p>
+  <b>Status:</b> {details.restaurant.status}
+</p>
 
-              <hr />
+<hr />
+
+<h3>Create Owner Account</h3>
+<p>
+  Create separate login credentials for this restaurant.
+  The owner can use these credentials for both Owner and Kitchen dashboards.
+</p>
+
+<form onSubmit={createOwner} className="admin-form">
+  <label>
+    Owner Name
+    <input
+      required
+      value={ownerForm.name}
+      onChange={e =>
+        setOwnerForm({ ...ownerForm, name: e.target.value })
+      }
+    />
+  </label>
+
+  <label>
+    Owner Email
+    <input
+      type="email"
+      required
+      value={ownerForm.email}
+      onChange={e =>
+        setOwnerForm({ ...ownerForm, email: e.target.value })
+      }
+    />
+  </label>
+
+  <label>
+    Temporary Password
+    <input
+      type="password"
+      minLength={8}
+      required
+      value={ownerForm.password}
+      onChange={e =>
+        setOwnerForm({ ...ownerForm, password: e.target.value })
+      }
+    />
+  </label>
+
+  <button className="primary" disabled={ownerLoading}>
+    {ownerLoading ? "Creating..." : "Create Owner Account"}
+  </button>
+</form>
+
+{ownerMessage && (
+  <p className="notice">{ownerMessage}</p>
+)}
+
+<hr />
 
               <h3>Table QR Management</h3>
 
